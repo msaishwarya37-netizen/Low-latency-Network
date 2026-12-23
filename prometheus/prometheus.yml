@@ -1,0 +1,31 @@
+# =============================================================================
+# Prometheus Configuration
+# Scrapes metrics exposed by the Python Network Monitoring Analyzer at :8000
+# =============================================================================
+
+global:
+  scrape_interval: 5s        # Collect metrics every 5 seconds for low-latency visibility
+  evaluation_interval: 5s    # Evaluate alert rules every 5 seconds
+  scrape_timeout: 4s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # Self-monitoring for Prometheus itself
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Low-Latency Network Monitoring Python Backend
+  - job_name: "network_monitor"
+    metrics_path: /metrics
+    scrape_interval: 5s
+    static_configs:
+      # When running Prometheus natively on Ubuntu/WSL, use: ["localhost:8000"]
+      # When running Prometheus inside Docker Compose on Linux,
+      # replace with your host IP or ["host.docker.internal:8000"] (set via extra_hosts).
+      - targets: ["localhost:8000"]
+        labels:
+          service: "network-monitoring-analyzer"
+          environment: "local"

@@ -1,0 +1,44 @@
+# Optional convenience stack to launch Prometheus + Grafana quickly.
+# Uses host networking on Linux so Prometheus scrapes http://localhost:8000/metrics directly.
+# On Docker Desktop (Windows/macOS), switch Prometheus target to host.docker.internal:8000
+# and remove `network_mode: host`, mapping ports 9090:9090 and 3000:3000 instead.
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: netpulse-prometheus
+    restart: unless-stopped
+    volumes:
+      - ./prometheus/prometheus.docker.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=15d"
+    ports:
+      - "9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: netpulse-grafana
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/dashboard.json:/var/lib/grafana/dashboards/dashboard.json:ro
+
+volumes:
+  prometheus_data:
+  grafana_data:

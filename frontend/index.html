@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Low-Latency Network Monitoring &amp; Performance Analyzer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar / Top Navigation -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+          </svg>
+        </div>
+        <div>
+          <h1>NetPulse Analyzer</h1>
+          <p class="subtitle">Low-Latency Network Monitoring &amp; Performance Analyzer</p>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#overview" class="active">Overview</a>
+        <a href="#trends">Trends</a>
+        <a href="#diagnostics">Diagnostics</a>
+        <a href="#logs">Logs</a>
+        <a href="/metrics" target="_blank" rel="noopener">Prometheus /metrics ↗</a>
+      </nav>
+
+      <div class="status-pill" id="global-status-pill" data-state="unknown">
+        <span class="dot"></span>
+        <span id="global-status-text">CONNECTING</span>
+      </div>
+    </header>
+
+    <!-- Action Toolbar -->
+    <section class="toolbar" id="overview">
+      <div class="toolbar-meta">
+        <div class="meta-chip">
+          <span class="meta-label">Target</span>
+          <strong id="meta-target">—</strong>
+        </div>
+        <div class="meta-chip">
+          <span class="meta-label">Cycles</span>
+          <strong id="meta-cycles">0</strong>
+        </div>
+        <div class="meta-chip">
+          <span class="meta-label">Availability</span>
+          <strong id="meta-availability">—</strong>
+        </div>
+        <div class="meta-chip">
+          <span class="meta-label">Last Update</span>
+          <strong id="meta-updated">—</strong>
+        </div>
+      </div>
+
+      <div class="toolbar-actions">
+        <button id="btn-start" class="btn btn-primary" type="button">▶ Start Monitoring</button>
+        <button id="btn-stop" class="btn btn-danger" type="button">■ Stop Monitoring</button>
+        <button id="btn-refresh" class="btn btn-secondary" type="button">↻ Refresh Metrics</button>
+        <button id="btn-diagnostics" class="btn btn-secondary" type="button">🩺 Run Diagnostics</button>
+        <button id="btn-toggle-config" class="btn btn-ghost" type="button">⚙ Configure</button>
+      </div>
+    </section>
+
+    <!-- Toast / Alert Banner -->
+    <div id="toast-banner" class="toast hidden" role="status" aria-live="polite"></div>
+    <section id="alerts-container" class="alerts-bar hidden" aria-label="Active network alerts"></section>
+
+    <!-- Collapsible Target Configuration Panel -->
+    <section id="config-panel" class="panel config-panel hidden" aria-label="Monitoring target configuration">
+      <div class="panel-header">
+        <h2>Monitoring Configuration</h2>
+        <span class="panel-sub">Changes apply immediately to the live monitoring loop</span>
+      </div>
+      <form id="config-form" class="config-grid">
+        <label>
+          <span>Target Host / IP</span>
+          <input type="text" name="target_host" id="cfg-target-host" placeholder="127.0.0.1" required />
+        </label>
+        <label>
+          <span>TCP Port</span>
+          <input type="number" name="tcp_port" id="cfg-tcp-port" min="1" max="65535" required />
+        </label>
+        <label>
+          <span>UDP Target Host</span>
+          <input type="text" name="udp_target_host" id="cfg-udp-host" placeholder="127.0.0.1" required />
+        </label>
+        <label>
+          <span>UDP Echo Port</span>
+          <input type="number" name="udp_port" id="cfg-udp-port" min="1" max="65535" required />
+        </label>
+        <label>
+          <span>Interval (sec)</span>
+          <input type="number" name="monitor_interval_seconds" id="cfg-interval" min="1" max="300" step="0.5" required />
+        </label>
+        <label>
+          <span>Latency Warn (ms)</span>
+          <input type="number" name="latency_warning_ms" id="cfg-latency-warn" min="0.1" max="60000" step="0.5" required />
+        </label>
+        <label>
+          <span>Loss Warn (%)</span>
+          <input type="number" name="packet_loss_warning_percent" id="cfg-loss-warn" min="0" max="100" step="0.5" required />
+        </label>
+        <label>
+          <span>Latency Mode</span>
+          <select name="latency_mode" id="cfg-latency-mode">
+            <option value="auto">Auto (TCP → ICMP fallback)</option>
+            <option value="tcp">TCP Handshake</option>
+            <option value="icmp">ICMP Ping</option>
+          </select>
+        </label>
+        <div class="config-actions">
+          <button type="submit" class="btn btn-primary">Save Settings</button>
+          <button type="button" id="btn-cancel-config" class="btn btn-ghost">Close</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Primary KPI Cards -->
+    <main class="dashboard-main">
+      <section class="kpi-grid" aria-label="Real-time network metrics">
+        <!-- Latency -->
+        <article class="card kpi-card" id="card-latency">
+          <div class="card-head">
+            <span class="card-title">Network Latency</span>
+            <span class="badge" id="badge-latency">—</span>
+          </div>
+          <div class="kpi-value">
+            <span id="val-latency-current">—</span>
+            <small>ms</small>
+          </div>
+          <div class="kpi-details">
+            <div><span>Avg</span><strong id="val-latency-avg">—</strong></div>
+            <div><span>Min</span><strong id="val-latency-min">—</strong></div>
+            <div><span>Max</span><strong id="val-latency-max">—</strong></div>
+            <div><span>Jitter</span><strong id="val-latency-jitter">—</strong></div>
+          </div>
+          <div class="card-foot">Method: <span id="val-latency-method">—</span></div>
+        </article>
+
+        <!-- Packet Loss -->
+        <article class="card kpi-card" id="card-loss">
+          <div class="card-head">
+            <span class="card-title">Packet Loss</span>
+            <span class="badge" id="badge-loss">—</span>
+          </div>
+          <div class="kpi-value">
+            <span id="val-loss-pct">—</span>
+            <small>%</small>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="bar-loss" style="width: 0%;"></div>
+          </div>
+          <div class="kpi-details cols-3">
+            <div><span>Sent</span><strong id="val-loss-sent">0</strong></div>
+            <div><span>Recv</span><strong id="val-loss-recv">0</strong></div>
+            <div><span>Lost</span><strong id="val-loss-lost">0</strong></div>
+          </div>
+          <div class="card-foot">Probe mode: <span id="val-loss-method">—</span></div>
+        </article>
+
+        <!-- TCP Connectivity -->
+        <article class="card kpi-card" id="card-tcp">
+          <div class="card-head">
+            <span class="card-title">TCP Connectivity</span>
+            <span class="badge" id="badge-tcp">—</span>
+          </div>
+          <div class="kpi-value status-value" id="val-tcp-status">WAITING</div>
+          <div class="kpi-details cols-2">
+            <div><span>Handshake</span><strong id="val-tcp-time">—</strong></div>
+            <div><span>Endpoint</span><strong id="val-tcp-endpoint">—</strong></div>
+          </div>
+          <div class="card-foot truncate" id="val-tcp-error">No errors recorded.</div>
+        </article>
+
+        <!-- UDP Connectivity -->
+        <article class="card kpi-card" id="card-udp">
+          <div class="card-head">
+            <span class="card-title">UDP Connectivity</span>
+            <span class="badge" id="badge-udp">—</span>
+          </div>
+          <div class="kpi-value status-value" id="val-udp-status">WAITING</div>
+          <div class="kpi-details cols-3">
+            <div><span>Avg RTT</span><strong id="val-udp-rtt">—</strong></div>
+            <div><span>Recv/Sent</span><strong id="val-udp-ratio">—</strong></div>
+            <div><span>Missing</span><strong id="val-udp-missing">0</strong></div>
+          </div>
+          <div class="card-foot truncate" id="val-udp-error">Echo endpoint: —</div>
+        </article>
+
+        <!-- Throughput -->
+        <article class="card kpi-card" id="card-throughput">
+          <div class="card-head">
+            <span class="card-title">TCP Throughput</span>
+            <span class="badge" id="badge-throughput">—</span>
+          </div>
+          <div class="kpi-value">
+            <span id="val-tp-mbps">—</span>
+            <small>Mbps</small>
+          </div>
+          <div class="kpi-details cols-3">
+            <div><span>MB/s</span><strong id="val-tp-mbs">—</strong></div>
+            <div><span>KB/s</span><strong id="val-tp-kbps">—</strong></div>
+            <div><span>Duration</span><strong id="val-tp-dur">—</strong></div>
+          </div>
+          <div class="card-foot">Payload transferred: <span id="val-tp-bytes">—</span></div>
+        </article>
+
+        <!-- Response Time & Errors -->
+        <article class="card kpi-card" id="card-response">
+          <div class="card-head">
+            <span class="card-title">Response Time &amp; Errors</span>
+            <span class="badge" id="badge-availability">—</span>
+          </div>
+          <div class="kpi-value">
+            <span id="val-resp-ms">—</span>
+            <small>ms</small>
+          </div>
+          <div class="kpi-details cols-3">
+            <div><span>TCP Err</span><strong id="err-tcp">0</strong></div>
+            <div><span>UDP Err</span><strong id="err-udp">0</strong></div>
+            <div><span>Loss Warn</span><strong id="err-loss">0</strong></div>
+          </div>
+          <div class="card-foot">
+            Latency: <strong id="err-latency">0</strong> ·
+            Throughput: <strong id="err-throughput">0</strong> ·
+            DNS: <strong id="err-dns">0</strong>
+          </div>
+        </article>
+      </section>
+
+      <!-- Live Charts Section -->
+      <section class="charts-grid" id="trends" aria-label="Performance trends">
+        <div class="panel chart-panel">
+          <div class="panel-header">
+            <div>
+              <h2>Latency &amp; Response Time Trend</h2>
+              <span class="panel-sub">Real-time measured milliseconds (rolling window)</span>
+            </div>
+            <div class="legend">
+              <span><i class="swatch cyan"></i>Current (ms)</span>
+              <span><i class="swatch indigo"></i>Average (ms)</span>
+            </div>
+          </div>
+          <div class="chart-wrap" id="chart-latency"></div>
+        </div>
+
+        <div class="panel chart-panel">
+          <div class="panel-header">
+            <div>
+              <h2>Throughput &amp; Packet Loss Trend</h2>
+              <span class="panel-sub">Measured TCP transfer rate (Mbps) and packet loss (%)</span>
+            </div>
+            <div class="legend">
+              <span><i class="swatch emerald"></i>Throughput (Mbps)</span>
+              <span><i class="swatch rose"></i>Packet Loss (%)</span>
+            </div>
+          </div>
+          <div class="chart-wrap" id="chart-throughput"></div>
+        </div>
+      </section>
+
+      <!-- Automated Diagnostics Section -->
+      <section class="panel" id="diagnostics">
+        <div class="panel-header">
+          <div>
+            <h2>Automated Network Diagnostics</h2>
+            <span class="panel-sub" id="diag-subtitle">Click "Run Diagnostics" to inspect DNS, TCP ports, and local interfaces</span>
+          </div>
+          <span class="badge" id="badge-diag">NOT RUN</span>
+        </div>
+
+        <div class="diag-grid" id="diag-content">
+          <div class="diag-empty">
+            No diagnostic report generated yet. Run diagnostics to verify DNS resolution, target reachability, open TCP ports, and network interface status.
+          </div>
+        </div>
+      </section>
+
+      <!-- Recent Logs Section -->
+      <section class="panel" id="logs">
+        <div class="panel-header">
+          <div>
+            <h2>Recent Diagnostic &amp; Monitoring Logs</h2>
+            <span class="panel-sub">Live stream from <code>logs/monitor.log</code> and <code>logs/diagnostics.log</code></span>
+          </div>
+          <div class="log-controls">
+            <select id="log-level-filter" aria-label="Filter logs by level">
+              <option value="ALL">All Levels</option>
+              <option value="INFO">INFO</option>
+              <option value="WARNING">WARNING</option>
+              <option value="ERROR">ERROR</option>
+            </select>
+            <button id="btn-refresh-logs" class="btn btn-ghost btn-sm" type="button">↻ Reload</button>
+          </div>
+        </div>
+        <pre id="logs-output" class="logs-console">Awaiting backend log stream...</pre>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>Low-Latency Network Monitoring &amp; Performance Analyzer</span>
+      <span>Live Python Socket Telemetry · Prometheus Exporter (<code>:8000/metrics</code>) · Grafana Ready</span>
+    </footer>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

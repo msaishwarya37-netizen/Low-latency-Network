@@ -1,0 +1,47 @@
+groups:
+  - name: network_monitoring_alerts
+    rules:
+      - alert: HighNetworkLatency
+        expr: network_latency_ms > 100
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "High network latency detected on {{ $labels.target }}"
+          description: "Current latency is {{ $value | printf \"%.2f\" }} ms (threshold: 100 ms)."
+
+      - alert: HighPacketLoss
+        expr: network_packet_loss_percent > 5
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated packet loss on {{ $labels.target }}"
+          description: "Packet loss is {{ $value | printf \"%.1f\" }}% (threshold: 5%)."
+
+      - alert: TCPConnectionDown
+        expr: network_tcp_connection_status == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "TCP connectivity lost for {{ $labels.target }}"
+          description: "TCP handshake probes are failing for target {{ $labels.target }}."
+
+      - alert: UDPConnectionDown
+        expr: network_udp_connection_status == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "UDP connectivity lost for {{ $labels.target }}"
+          description: "UDP echo probes are receiving no replies from {{ $labels.target }}."
+
+      - alert: NetworkTargetUnavailable
+        expr: network_availability == 0
+        for: 20s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Network target {{ $labels.target }} is unavailable"
+          description: "All probes indicate target {{ $labels.target }} is unreachable."

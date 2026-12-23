@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# Environment variables
+.env
+
+# Runtime logs & PID files
+logs/*.log
+logs/*.log.*
+logs/*.pid
+logs/*.json
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Docker local data
+prometheus_data/
+grafana_data/
